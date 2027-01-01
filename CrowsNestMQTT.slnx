@@ -8,8 +8,10 @@
   </Folder>
   <Project Path="src/AppHost/AppHost.csproj" />
   <Project Path="tools/MockAzureEventGridBroker/MockAzureEventGridBroker.csproj" />
+  <Project Path="tests/Avalonia.Headless.XUnit4/Avalonia.Headless.XUnit4.csproj" />
   <Project Path="tests/UnitTests/UnitTests.csproj" />
   <Project Path="tests/integration/Integration.Tests.csproj" />
+  <Project Path="tests/contract/Contract.Tests.csproj" />
   <Project Path="tests/AppHost.Tests/AppHost.Tests.csproj" />
   <Project Path="tests/MockBroker.Tests/MockBroker.Tests.csproj" />
 </Solution>

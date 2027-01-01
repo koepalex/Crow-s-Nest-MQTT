@@ -57,7 +57,7 @@ var mockBrokerDllPath = Path.GetFullPath(Path.Combine(
     builder.AppHostDirectory,
     "..", "..", "tools", "MockAzureEventGridBroker", "bin",
     buildConfiguration,
-    "net10.0",
+    "net11.0",
     "CrowsNestMqtt.MockAzureEventGridBroker.dll"));
 var mockBrokerWorkingDir = Path.GetDirectoryName(mockBrokerDllPath)!;
 
@@ -95,7 +95,7 @@ var devJwt = CreateDevJwt();
 var clientRuntimeIdentifier = OperatingSystem.IsLinux() ? "linux-x64" : null;
 var clientExecutablePath = Path.GetFullPath(Path.Combine(
     builder.AppHostDirectory,
-    "..", "MainApp", "bin", buildConfiguration, "net10.0",
+    "..", "MainApp", "bin", buildConfiguration, "net11.0",
     clientRuntimeIdentifier ?? string.Empty,
     OperatingSystem.IsWindows() ? "CrowsNestMqtt.App.exe" : "CrowsNestMqtt.App"));
 
@@ -127,15 +127,15 @@ if (launchClientsAsExecutable)
 }
 else
 {
-    AddClientInstances(name => builder.AddProject<Projects.CrowsNestMqtt_App>(name));
+    AddClientInstances(name => builder.AddDotnetProject(name, "../MainApp/CrowsNestMqtt.App.csproj"));
 }
 
-// Run the test data sender on the .NET 10 LTS runtime on every platform.
+// Run the prebuilt test data sender with the shared dotnet host on every platform.
 var toolsDir = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "tools"));
 var testDataSender = builder.AddExecutable(
     "test-data-sender",
     "dotnet",
-    Path.Combine(toolsDir, "TestDataSender", "bin", buildConfiguration, "net10.0"),
+    Path.Combine(toolsDir, "TestDataSender", "bin", buildConfiguration, "net11.0"),
     "CrowsNestMqtt.TestDataSender.dll");
 
 testDataSender

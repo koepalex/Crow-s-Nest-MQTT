@@ -197,8 +197,8 @@ namespace CrowsNestMqtt.UnitTests.ViewModels
             Assert.Equal(3, viewModel.JsonViewer.RootNodes[0].Children.Count);
        }
 
-        [Fact(Timeout = 60000)]
-        public Task VideoViewer_WithVideoPayload_ShouldDisplayCorrectly()
+        [Fact]
+        public void VideoViewer_WithVideoPayload_ShouldDisplayCorrectly()
         {
             // Arrange
             using var viewModel = new MainViewModel(_commandParserService, _mqttServiceMock, uiScheduler: System.Reactive.Concurrency.Scheduler.Immediate);
@@ -227,12 +227,10 @@ namespace CrowsNestMqtt.UnitTests.ViewModels
             Assert.False(viewModel.IsRawTextViewerVisible);
             Assert.NotNull(viewModel.VideoPayload);
             Assert.Equal(videoPayload, viewModel.VideoPayload);
-
-            return Task.CompletedTask;
         }
 
-        [Fact(Timeout = 60000)]
-        public Task RawTextViewer_WithTextPayload_ShouldDisplayCorrectly()
+        [Fact]
+        public void RawTextViewer_WithTextPayload_ShouldDisplayCorrectly()
         {
             // Arrange
             using var viewModel = new MainViewModel(_commandParserService, _mqttServiceMock, uiScheduler: System.Reactive.Concurrency.Scheduler.Immediate);
@@ -260,12 +258,10 @@ namespace CrowsNestMqtt.UnitTests.ViewModels
             Assert.False(viewModel.IsJsonViewerVisible);
             Assert.True(viewModel.IsRawTextViewerVisible);
             Assert.Equal(textPayload, viewModel.RawPayloadDocument.Text);
-
-            return Task.CompletedTask;
         }
 
-        [Fact(Timeout = 60000)]
-        public Task ViewToggle_ShouldSwitchBetweenRawAndJsonViews()
+        [Fact]
+        public void ViewToggle_ShouldSwitchBetweenRawAndJsonViews()
         {
             // Arrange
             using var viewModel = new MainViewModel(_commandParserService, _mqttServiceMock, uiScheduler: System.Reactive.Concurrency.Scheduler.Immediate);
@@ -315,8 +311,6 @@ namespace CrowsNestMqtt.UnitTests.ViewModels
             // Assert
             Assert.True(viewModel.IsJsonViewerVisible);
             Assert.False(viewModel.IsRawTextViewerVisible);
-
-            return Task.CompletedTask;
         }
 
         [Fact]

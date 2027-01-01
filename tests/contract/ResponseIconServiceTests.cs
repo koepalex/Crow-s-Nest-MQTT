@@ -3,12 +3,15 @@ using System.Threading.Tasks;
 using Xunit;
 using CrowsNestMqtt.BusinessLogic.Models;
 using CrowsNestMqtt.UI.Contracts;
+using CrowsNestMqtt.BusinessLogic.Services;
+using CrowsNestMqtt.UI.Services;
+using CrowsNestMqtt.UI.ViewModels;
+using NSubstitute;
 
 namespace CrowsNestMqtt.Contract.Tests
 {
     /// <summary>
-    /// Contract tests for IResponseIconService.
-    /// These tests define the expected behavior and MUST FAIL before implementation.
+    /// Contract tests for IResponseIconService, run against <see cref="ResponseIconService"/>.
     /// </summary>
     public class ResponseIconServiceTests
     {
@@ -50,7 +53,7 @@ namespace CrowsNestMqtt.Contract.Tests
         }
 
         [Fact]
-        public async Task CreateIconViewModelAsync_WithUnsubscribedResponseTopic_ShouldReturnDisabledIcon()
+        public async Task CreateIconViewModelAsync_WithUnsubscribedResponseTopic_ShouldReturnNull()
         {
             // Arrange
             var service = CreateService();
@@ -61,11 +64,9 @@ namespace CrowsNestMqtt.Contract.Tests
             // Act
             var viewModel = await service.CreateIconViewModelAsync(requestMessageId, hasResponseTopic, isResponseTopicSubscribed);
 
-            // Assert
-            Assert.NotNull(viewModel);
-            Assert.Equal(ResponseStatus.NavigationDisabled, viewModel.Status);
-            Assert.False(viewModel.IsClickable);
-            Assert.Contains("disabled", viewModel.ToolTip, StringComparison.OrdinalIgnoreCase);
+            // Assert - per FR-006 no icon is shown when the response topic is not subscribed
+            Assert.Null(viewModel);
+            Assert.Null(await service.GetIconViewModelAsync(requestMessageId));
         }
 
         [Fact]
@@ -103,8 +104,16 @@ namespace CrowsNestMqtt.Contract.Tests
         public async Task HandleIconClickAsync_WithReceivedStatus_ShouldTriggerNavigation()
         {
             // Arrange
-            var service = CreateService();
             var requestMessageId = "req-001";
+            var correlationData = new byte[] { 0x0A, 0x0B, 0x0C };
+            var correlationService = new MessageCorrelationService();
+            await correlationService.RegisterRequestAsync(requestMessageId, correlationData, "response/topic");
+            await correlationService.LinkResponseAsync("resp-001", correlationData, "response/topic");
+            var subscriptionService = Substitute.For<ITopicSubscriptionService>();
+            subscriptionService.IsTopicSubscribedAsync("response/topic").Returns(true);
+            var uiNavigationService = Substitute.For<IUINavigationService>();
+            var navigationService = new ResponseNavigationService(correlationService, subscriptionService, uiNavigationService);
+            var service = new ResponseIconService(correlationService, navigationService);
 
             // Create icon with received status
             await service.CreateIconViewModelAsync(requestMessageId, true, true);
@@ -116,7 +125,10 @@ namespace CrowsNestMqtt.Contract.Tests
             // Assert
             Assert.True(result.Handled, "Click should be handled");
             Assert.True(result.NavigationTriggered, "Navigation should be triggered");
-            Assert.NotNull(result.NavigationCommand);
+            Assert.Null(result.ErrorMessage);
+            Assert.Equal($":gotoresponse {requestMessageId}", result.NavigationCommand);
+            await uiNavigationService.Received(1).NavigateToTopicAsync("response/topic");
+            await uiNavigationService.Received(1).SelectMessageAsync("resp-001");
         }
 
         [Fact]
@@ -144,8 +156,9 @@ namespace CrowsNestMqtt.Contract.Tests
             var service = CreateService();
             var requestMessageId = "req-001";
 
-            // Create disabled icon
-            await service.CreateIconViewModelAsync(requestMessageId, true, false);
+            // Create icon, then disable navigation (e.g. correlation expired)
+            await service.CreateIconViewModelAsync(requestMessageId, true, true);
+            await service.UpdateIconStatusAsync(requestMessageId, ResponseStatus.NavigationDisabled);
 
             // Act
             var result = await service.HandleIconClickAsync(requestMessageId);
@@ -320,53 +333,45 @@ namespace CrowsNestMqtt.Contract.Tests
         }
 
         [Fact]
-        public void IconStatusChanged_ShouldRaiseEventOnStatusChange()
+        public async Task IconStatusChanged_ShouldRaiseEventOnStatusChange()
         {
             // Arrange
             var service = CreateService();
-            var eventRaised = false;
+            await service.CreateIconViewModelAsync("req-status", hasResponseTopic: true, isResponseTopicSubscribed: true);
             IconStatusChangedEventArgs? eventArgs = null;
+            service.IconStatusChanged += (_, args) => eventArgs = args;
 
-            service.IconStatusChanged += (sender, args) =>
-            {
-                eventRaised = true;
-                eventArgs = args;
-            };
+            // Act
+            await service.UpdateIconStatusAsync("req-status", ResponseStatus.Received);
 
-            // Act & Assert
-            // This test will be completed when the service implementation is available
-            // For now, it documents the expected event behavior
-            Assert.True(true, "Event contract is defined");
+            // Assert
+            Assert.NotNull(eventArgs);
+            Assert.Equal("req-status", eventArgs.RequestMessageId);
+            Assert.Equal(ResponseStatus.Pending, eventArgs.OldStatus);
+            Assert.Equal(ResponseStatus.Received, eventArgs.NewStatus);
         }
 
         [Fact]
-        public void IconClicked_ShouldRaiseEventOnClick()
+        public async Task IconClicked_ShouldRaiseEventOnClick()
         {
             // Arrange
             var service = CreateService();
-            var eventRaised = false;
+            await service.CreateIconViewModelAsync("req-click", hasResponseTopic: true, isResponseTopicSubscribed: true);
             IconClickedEventArgs? eventArgs = null;
+            service.IconClicked += (_, args) => eventArgs = args;
 
-            service.IconClicked += (sender, args) =>
-            {
-                eventRaised = true;
-                eventArgs = args;
-            };
+            // Act
+            await service.HandleIconClickAsync("req-click");
 
-            // Act & Assert
-            // This test will be completed when the service implementation is available
-            // For now, it documents the expected event behavior
-            Assert.True(true, "Event contract is defined");
+            // Assert
+            Assert.NotNull(eventArgs);
+            Assert.Equal("req-click", eventArgs.RequestMessageId);
+            Assert.Equal(ResponseStatus.Pending, eventArgs.CurrentStatus);
         }
 
-        /// <summary>
-        /// Factory method to create service instance.
-        /// This will fail until the actual implementation is created.
-        /// </summary>
         private static IResponseIconService CreateService()
         {
-            // This will fail compilation until ResponseIconService is implemented
-            throw new NotImplementedException("ResponseIconService not yet implemented - this test should fail");
+            return new ResponseIconService(new MessageCorrelationService(), navigationService: null);
         }
     }
 }

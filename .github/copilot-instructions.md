@@ -29,8 +29,12 @@ dotnet test tests/contract/Contract.Tests.csproj
 dotnet run --project src/AppHost/AppHost.csproj --launch-profile http 
 ```
 
+The AppHost uses Aspire 17 and needs the matching Aspire CLI (install it from
+https://get.aspire.dev). `dotnet run` hands off to the Aspire CLI, which builds and
+runs the Debug configuration.
+
 The AppHost starts five `CrowsNestMqtt.App` client instances. From the CLI they are
-started as Aspire *project* resources. Visual Studio cannot start them that way
+started as Aspire .NET project resources (`AddDotnetProject`). Visual Studio cannot start them that way
 (its IDE "run session" protocol fails for WinExe projects and for the same project
 being started more than once, reported as
 `[sys] run session could not be started: IDE returned a response indicating failure`),
@@ -303,7 +307,7 @@ See `Directory.Packages.props` for pinned versions.
 ## Project Files
 
 - **CrowsNestMQTT.slnx** - Solution file (Rider format)
-- **global.json** - Specifies .NET 10.0.100 SDK
+- **global.json** - Specifies .NET 11.0.100 SDK
 - **coverlet.runsettings** - Code coverage configuration
 - **.editorconfig** - Code style settings (enforced by tools)
 

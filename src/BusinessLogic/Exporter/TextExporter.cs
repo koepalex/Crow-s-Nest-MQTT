@@ -15,11 +15,6 @@ public class TextExporter : MessageExporterBase
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    // Define a fixed set of characters to replace for cross-platform compatibility.
-    // This set includes characters that are commonly invalid in filenames on various OS
-    // and specifically those causing issues in the failing unit test (:, ?, *, <, >).
-    private static readonly char[] s_charactersToReplace = new char[] { ':', '?', '*', '<', '>', '/', '\\', '|', '"' };
-
     /// <inheritdoc />
     public override ExportTypes ExporterType => ExportTypes.txt;
 
@@ -123,7 +118,7 @@ public class TextExporter : MessageExporterBase
             Directory.CreateDirectory(exportFolderPath);
 
             // Create a sanitized filename
-            string sanitizedTopic = string.Join("_", msg.Topic.Split(s_charactersToReplace));
+            string sanitizedTopic = SanitizeTopicForFileName(msg.Topic);
             string timestamp = receivedTime.ToString("yyyyMMdd_HHmmssfff"); // Use Windows-compatible format
             string filename = $"{timestamp}_{sanitizedTopic}.txt"; // Use .txt extension
             string filePath = Path.Combine(exportFolderPath, filename);

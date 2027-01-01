@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Concurrency;
+using System.Windows.Input;
 using CrowsNestMqtt.BusinessLogic;
 using CrowsNestMqtt.BusinessLogic.Services;
 using CrowsNestMqtt.UI.ViewModels;
@@ -24,7 +25,7 @@ public class UiExportButtonsContractTests
             .Returns(call =>
             {
                 call[2] = new MqttApplicationMessageBuilder()
-                    .WithTopic(call.Arg<string>(0) ?? "test/topic")
+                    .WithTopic(call.ArgAt<string>(0) ?? "test/topic")
                     .WithPayload("payload")
                     .Build();
                 return true;
@@ -48,8 +49,7 @@ public class UiExportButtonsContractTests
     [Fact]
     public void ExportAllButton_TopicAndMessagesExist_IsEnabled()
     {
-        var vm = CreateViewModel(out var mqtt);
-        using var _ = vm;
+        using var vm = CreateViewModel(out var mqtt);
         vm.SelectedNode = new NodeViewModel("test") { FullPath = "test/topic" };
         AddMessage(vm, mqtt, "test/topic");
 
@@ -59,8 +59,7 @@ public class UiExportButtonsContractTests
     [Fact]
     public void ExportAllButton_NoTopicSelected_IsDisabled()
     {
-        var vm = CreateViewModel(out var mqtt);
-        using var _ = vm;
+        using var vm = CreateViewModel(out var mqtt);
         vm.SelectedNode = null;
         AddMessage(vm, mqtt, "test/topic");
 
@@ -70,8 +69,7 @@ public class UiExportButtonsContractTests
     [Fact]
     public void ExportAllButton_NoMessages_IsDisabled()
     {
-        var vm = CreateViewModel(out _);
-        using var _ = vm;
+        using var vm = CreateViewModel(out _);
         vm.SelectedNode = new NodeViewModel("test") { FullPath = "test/topic" };
 
         Assert.False(vm.IsExportAllButtonEnabled);
@@ -80,35 +78,32 @@ public class UiExportButtonsContractTests
     [Fact]
     public void ExportAllCommand_Exists_AndIsExecutable()
     {
-        var vm = CreateViewModel(out _);
-        using var _ = vm;
+        using var vm = CreateViewModel(out _);
         Assert.NotNull(vm.ExportAllCommand);
-        Assert.True(vm.ExportAllCommand.CanExecute(null));
+        Assert.True(((ICommand)vm.ExportAllCommand).CanExecute(null));
     }
 
     [Fact]
     public void ExportMessageCommand_Exists_AndAcceptsMessageViewModel()
     {
-        var vm = CreateViewModel(out var mqtt);
-        using var _ = vm;
+        using var vm = CreateViewModel(out var mqtt);
         Assert.NotNull(vm.ExportMessageCommand);
 
         vm.SelectedNode = new NodeViewModel("test") { FullPath = "test/topic" };
         AddMessage(vm, mqtt, "test/topic");
         var msg = vm.FilteredMessageHistory.FirstOrDefault();
         Assert.NotNull(msg);
-        Assert.True(vm.ExportMessageCommand.CanExecute(msg));
+        Assert.True(((ICommand)vm.ExportMessageCommand).CanExecute(msg));
     }
 
     [Fact]
     public void PerMessageExportButton_Click_PassesCorrectMessageViewModel()
     {
-        var vm = CreateViewModel(out var mqtt);
-        using var _ = vm;
+        using var vm = CreateViewModel(out var mqtt);
         vm.SelectedNode = new NodeViewModel("test") { FullPath = "test/topic" };
         AddMessage(vm, mqtt, "test/topic");
         var msg = vm.FilteredMessageHistory.FirstOrDefault();
         Assert.NotNull(msg);
-        Assert.True(vm.ExportMessageCommand.CanExecute(msg));
+        Assert.True(((ICommand)vm.ExportMessageCommand).CanExecute(msg));
     }
 }

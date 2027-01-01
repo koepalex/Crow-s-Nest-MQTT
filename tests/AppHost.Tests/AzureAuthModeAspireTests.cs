@@ -290,10 +290,10 @@ public sealed class AzureAuthModeAspireTests : IAsyncLifetime
     private static string LocateMockBrokerDll()
     {
         // Walk up from the test's output directory to the repo root, then into
-        // tools/MockAzureEventGridBroker/bin/{Configuration}/net10.0/.
+        // tools/MockAzureEventGridBroker/bin/{Configuration}/net11.0/.
         var testDir = AppContext.BaseDirectory;
         var configName = Path.GetFileName(Path.GetDirectoryName(testDir.TrimEnd(Path.DirectorySeparatorChar))!);
-        // testDir looks like ...\tests\AppHost.Tests\bin\Release\net10.0\
+        // testDir looks like ...\tests\AppHost.Tests\bin\Release\net11.0\
         var directory = new DirectoryInfo(testDir);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CrowsNestMQTT.slnx")))
         {
@@ -306,8 +306,8 @@ public sealed class AzureAuthModeAspireTests : IAsyncLifetime
 
         var candidates = new[]
         {
-            Path.Combine(directory.FullName, "tools", "MockAzureEventGridBroker", "bin", "Release", "net10.0", "CrowsNestMqtt.MockAzureEventGridBroker.dll"),
-            Path.Combine(directory.FullName, "tools", "MockAzureEventGridBroker", "bin", "Debug", "net10.0", "CrowsNestMqtt.MockAzureEventGridBroker.dll"),
+            Path.Combine(directory.FullName, "tools", "MockAzureEventGridBroker", "bin", "Release", "net11.0", "CrowsNestMqtt.MockAzureEventGridBroker.dll"),
+            Path.Combine(directory.FullName, "tools", "MockAzureEventGridBroker", "bin", "Debug", "net11.0", "CrowsNestMqtt.MockAzureEventGridBroker.dll"),
         };
         foreach (var candidate in candidates)
         {

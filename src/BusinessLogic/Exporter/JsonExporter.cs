@@ -21,9 +21,6 @@ internal partial class JsonExporterContext : JsonSerializerContext
 
 public class JsonExporter : MessageExporterBase
 {
-    // Define a fixed set of characters to replace for cross-platform compatibility.
-    private static readonly char[] s_charactersToReplace = new char[] { ':', '?', '*', '<', '>', '/', '\\', '|', '"' };
-
     /// <inheritdoc />
     public override ExportTypes ExporterType => ExportTypes.json;
 
@@ -122,7 +119,7 @@ public class JsonExporter : MessageExporterBase
             Directory.CreateDirectory(exportFolderPath);
 
             // Create a sanitized filename
-            string sanitizedTopic = string.Join("_", msg.Topic.Split(s_charactersToReplace));
+            string sanitizedTopic = SanitizeTopicForFileName(msg.Topic);
             string timestamp = receivedTime.ToString("yyyyMMdd_HHmmssfff");
             string filename = $"{timestamp}_{sanitizedTopic}.json";
             string filePath = Path.Combine(exportFolderPath, filename);

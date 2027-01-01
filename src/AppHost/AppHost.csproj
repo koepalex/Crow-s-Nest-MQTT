@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.4.6">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -8,20 +8,23 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="MessagePack" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MainApp\CrowsNestMqtt.App.csproj" />
+    <!-- The client runs through AddDotnetProject or as a prebuilt executable; the reference only builds it alongside the AppHost. -->
+    <ProjectReference Include="..\MainApp\CrowsNestMqtt.App.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
     <ProjectReference Include="..\..\tools\TestDataSender\TestDataSender.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <IsAspireProjectResource>false</IsAspireProjectResource>
     </ProjectReference>
     <!-- Mock broker is launched at runtime as an executable, but we reference it so it builds alongside the AppHost. -->
     <ProjectReference Include="..\..\tools\MockAzureEventGridBroker\MockAzureEventGridBroker.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <IsAspireProjectResource>false</IsAspireProjectResource>
     </ProjectReference>
   </ItemGroup>
 

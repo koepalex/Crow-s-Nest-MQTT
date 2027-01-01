@@ -1,13 +1,13 @@
-mode: ContinuousDelivery
-branches:
-  main: {}
-  develop: {}
-  feature:
-    increment: Minor
-  pull-request:
-    increment: Inherit
-  hotfix:
-    increment: Patch
-ignore:
-  sha: []
-merge-message-formats: {}
+calculation:
+  branches:
+    feature:
+      increment: Minor
+    pull-request:
+      increment: Inherit
+    hotfix:
+      increment: Patch
+  ignore:
+    sha: []
+  merge-message-formats: {}
+  mode: ContinuousDelivery
+output: {}

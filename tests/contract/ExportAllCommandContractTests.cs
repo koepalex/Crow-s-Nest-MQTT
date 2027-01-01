@@ -30,10 +30,10 @@ public class ExportAllCommandContractTests
     {
         // Arrange
         var parser = new CommandParserService();
-        var settings = new SettingsData
+        var settings = new SettingsData("localhost", 1883)
         {
             ExportFormat = ExportTypes.json,
-            ExportPath = "C:\\test\\exports"
+            ExportPath = Path.Combine(Path.GetTempPath(), "test", "exports")
         };
 
         // Act
@@ -47,7 +47,7 @@ public class ExportAllCommandContractTests
         Assert.Equal(3, cmd.Arguments.Count);
         Assert.Equal("all", cmd.Arguments[0], ignoreCase: true);
         Assert.Equal("json", cmd.Arguments[1], ignoreCase: true);
-        Assert.Equal("C:\\test\\exports", cmd.Arguments[2]);
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "test", "exports"), cmd.Arguments[2]);
     }
 
     /// <summary>
@@ -59,10 +59,11 @@ public class ExportAllCommandContractTests
     {
         // Arrange
         var parser = new CommandParserService();
-        var settings = new SettingsData();
+        var settings = new SettingsData("localhost", 1883);
 
         // Act
-        var result = parser.ParseInput(":export all txt C:\\custom\\path", settings);
+        var exportPath = Path.Combine("custom", "path");
+        var result = parser.ParseInput($":export all txt {exportPath}", settings);
 
         // Assert - CONTRACT REQUIREMENT
         Assert.True(result.IsSuccess, "Command parsing should succeed for :export all with params");
@@ -72,7 +73,7 @@ public class ExportAllCommandContractTests
         Assert.Equal(3, cmd.Arguments.Count);
         Assert.Equal("all", cmd.Arguments[0], ignoreCase: true);
         Assert.Equal("txt", cmd.Arguments[1], ignoreCase: true);
-        Assert.Equal("C:\\custom\\path", cmd.Arguments[2]);
+        Assert.Equal(exportPath, cmd.Arguments[2]);
     }
 
     /// <summary>
@@ -84,10 +85,10 @@ public class ExportAllCommandContractTests
     {
         // Arrange
         var parser = new CommandParserService();
-        var settings = new SettingsData();
+        var settings = new SettingsData("localhost", 1883);
 
         // Act
-        var result = parser.ParseInput(":export all xml C:\\path", settings);
+        var result = parser.ParseInput($":export all xml {Path.Combine("custom", "path")}", settings);
 
         // Assert - CONTRACT REQUIREMENT
         // Invalid formats should be rejected with clear error message
@@ -111,21 +112,23 @@ public class ExportAllCommandContractTests
     {
         // Arrange
         var parser = new CommandParserService();
-        var settings = new SettingsData();
+        var settings = new SettingsData("localhost", 1883);
 
         // Act
-        var result = parser.ParseInput(":export json C:\\exports", settings);
+        var result = parser.ParseInput($":export json {Path.Combine("custom", "exports")}", settings);
 
         // Assert - BACKWARD COMPATIBILITY CONTRACT
-        Assert.True(result.Success, "Existing :export command must still work");
-        Assert.Equal("export", result.Command?.ToLowerInvariant());
+        Assert.True(result.IsSuccess, "Existing :export command must still work");
+        Assert.NotNull(result.ParsedCommand);
+        var cmd = result.ParsedCommand!;
+        Assert.Equal(CommandType.Export, cmd.Type);
 
         // Should NOT contain "all" parameter
-        Assert.DoesNotContain(result.Arguments, arg => arg.Equals("all", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(cmd.Arguments, arg => arg.Equals("all", StringComparison.OrdinalIgnoreCase));
 
         // Should contain format and path as before
-        Assert.Contains("json", result.Arguments, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains(result.Arguments, arg => arg.Contains("exports"));
+        Assert.Contains("json", cmd.Arguments, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(cmd.Arguments, arg => arg.Contains("exports", StringComparison.Ordinal));
 
         // NOTE: This test verifies backward compatibility.
         // It should PASS if existing CommandParserService correctly handles :export
@@ -139,10 +142,10 @@ public class ExportAllCommandContractTests
     {
         // Arrange
         var parser = new CommandParserService();
-        var settings = new SettingsData
+        var settings = new SettingsData("localhost", 1883)
         {
             ExportFormat = ExportTypes.json,
-            ExportPath = "C:\\defaults"
+            ExportPath = Path.Combine(Path.GetTempPath(), "defaults")
         };
 
         // Act
@@ -156,7 +159,7 @@ public class ExportAllCommandContractTests
         Assert.Equal(3, cmd.Arguments.Count);
         Assert.Equal("all", cmd.Arguments[0], ignoreCase: true);
         Assert.Equal("json", cmd.Arguments[1], ignoreCase: true);
-        Assert.Equal("C:\\defaults", cmd.Arguments[2]);
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "defaults"), cmd.Arguments[2]);
     }
 
     /// <summary>
@@ -167,10 +170,10 @@ public class ExportAllCommandContractTests
     {
         // Arrange
         var parser = new CommandParserService();
-        var settings = new SettingsData
+        var settings = new SettingsData("localhost", 1883)
         {
             ExportFormat = ExportTypes.json,
-            ExportPath = "C:\\defaults"
+            ExportPath = Path.Combine(Path.GetTempPath(), "defaults")
         };
 
         // Act - Try various case combinations
