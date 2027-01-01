@@ -332,7 +332,8 @@ an Event Grid namespace listener locally: it accepts CONNECT packets whose
 well-formed JWT (signatures are not verified). The bundled Aspire host launches
 this mock broker alongside a fourth Crow's Nest instance (`crows-nest-mqtt-azure`)
 so you can exercise the full Azure code path with `dotnet run --project src/AppHost`
-without deploying to Azure.
+without deploying to Azure. The Aspire host needs the Aspire 17 CLI from
+https://get.aspire.dev.
 
 To bypass `DefaultAzureCredential` and use a hand-issued JWT, set the
 `CROWSNEST__AZURE_TOKEN_OVERRIDE` environment variable to the token string. When

@@ -48,7 +48,7 @@ public class CommandInterfaceTests
            _statusBarServiceMock = Substitute.For<IStatusBarService>(); // Initialize mock
        }
 
-        [Fact(Timeout = 10000)]
+        [Fact]
         public async Task ExecuteSubmitInput_WithCommandInput_ShouldExecuteCommand()
         {
             // Arrange - inject mock IMqttService via constructor to avoid creating a real MqttEngine

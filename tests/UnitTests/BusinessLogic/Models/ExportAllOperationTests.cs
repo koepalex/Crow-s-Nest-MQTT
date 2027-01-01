@@ -118,7 +118,7 @@ public class ExportAllOperationTests
     [Fact]
     public void GetStatusMessage_WhenLimitExceeded_ReturnsLimitEnforcedMessage()
     {
-        var operation = ExportAllOperation.Create("topic", 200, ExportTypes.json, @"C:\exports\data.json");
+        var operation = ExportAllOperation.Create("topic", 200, ExportTypes.json, Path.Combine(Path.GetTempPath(), "exports", "data.json"));
 
         var message = operation.GetStatusMessage();
 
@@ -128,7 +128,7 @@ public class ExportAllOperationTests
     [Fact]
     public void GetStatusMessage_WhenNotLimited_ReturnsSimpleMessage()
     {
-        var operation = ExportAllOperation.Create("topic", 42, ExportTypes.txt, @"C:\exports\data.txt");
+        var operation = ExportAllOperation.Create("topic", 42, ExportTypes.txt, Path.Combine(Path.GetTempPath(), "exports", "data.txt"));
 
         var message = operation.GetStatusMessage();
 
@@ -138,12 +138,13 @@ public class ExportAllOperationTests
     [Fact]
     public void GetStatusMessage_ExtractsFileNameFromFullPath()
     {
-        var operation = ExportAllOperation.Create("topic", 10, ExportTypes.json, @"C:\some\deep\path\export-file.json");
+        var directory = Path.Combine(Path.GetTempPath(), "some", "deep", "path");
+        var operation = ExportAllOperation.Create("topic", 10, ExportTypes.json, Path.Combine(directory, "export-file.json"));
 
         var message = operation.GetStatusMessage();
 
         Assert.Contains("export-file.json", message);
-        Assert.DoesNotContain(@"C:\some\deep\path", message);
+        Assert.DoesNotContain(directory, message);
     }
 
     #endregion

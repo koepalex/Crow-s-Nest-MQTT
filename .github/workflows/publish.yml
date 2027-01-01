@@ -24,17 +24,19 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
       with:
+        # GitTools Actions v5 runs the GitVersion 7 tool's net10.0 build.
+        dotnet-version: '10.0.x'
         global-json-file: "./global.json"
 
     - name: Install GitVersion
-      uses: gittools/actions/gitversion/setup@v4.7.0
+      uses: gittools/actions/gitversion/setup@v5.0.0
       with:
-        versionSpec: '6.3.x'
+        versionSpec: '7.0.x'
         includePrerelease: true
 
     - name: Determine Version
       id: gitversion
-      uses: gittools/actions/gitversion/execute@v4.7.0
+      uses: gittools/actions/gitversion/execute@v5.0.0
 
     - name: Display GitVersion outputs (for debugging)
       run: |

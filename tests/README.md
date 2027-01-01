@@ -9,6 +9,7 @@ tests/
 ├── UnitTests/                  # Unit tests (existing)
 ├── contract/                   # Contract tests (existing)
 ├── integration/                # Integration tests (new)
+├── Avalonia.Headless.XUnit4/   # Vendored [AvaloniaFact] support for xunit.v3 4.x (see its README.md)
 ├── TestData/                   # Shared test data generators and utilities
 │   ├── MqttTestDataGenerator.cs    # Test message generation with correlation data
 │   └── MqttTestUtilities.cs        # MQTT broker and client test helpers

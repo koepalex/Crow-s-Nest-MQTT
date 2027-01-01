@@ -7,14 +7,9 @@ namespace CrowsNestMqtt.Contract.Tests;
 
 /// <summary>
 /// Contract tests for :export command correlation data functionality.
-/// These tests define the expected behavior that export output format must match metadata table display format.
-///
-/// CRITICAL CONTRACT REQUIREMENT:
-/// If metadata table shows correlation data as hexadecimal (e.g., "012AFF"),
-/// export files must contain the same hexadecimal format, NOT base64 encoding.
-///
-/// These tests will FAIL initially because current TextExporter uses Convert.ToBase64String()
-/// instead of the required Convert.ToHexString() format.
+/// Export output must use the same correlation data format as the metadata table:
+/// uppercase hexadecimal (e.g., "012AFF") produced by Convert.ToHexString, not base64.
+/// When correlation data is null or empty, the "Correlation Data:" line is omitted.
 /// </summary>
 public sealed class ExportCommandContractTests : IDisposable
 {
@@ -58,14 +53,8 @@ public sealed class ExportCommandContractTests : IDisposable
         var result = exporter.ExportToFile(testMessage.Message, testMessage.ReceivedTimestamp, _testDirectory);
         var content = File.ReadAllText(result!);
 
-        // Assert - CONTRACT VIOLATION: This test will FAIL initially
-        // Current implementation outputs base64, but contract requires hex format
-        Assert.Contains("Correlation Data:", content);
-
-        // This assertion will FAIL - proving current implementation violates contract
-        Assert.Contains(expectedHexFormat, content);
-
-        // This assertion confirms current broken behavior (should be removed after fix)
+        // Assert
+        Assert.Contains($"Correlation Data: {expectedHexFormat}", content);
         Assert.DoesNotContain(currentBase64Format, content);
     }
 
@@ -78,7 +67,6 @@ public sealed class ExportCommandContractTests : IDisposable
             .First(m => m.Message.Topic.Contains("binary"));
 
         var correlationBytes = testMessage.Message.CorrelationData!;
-        // UI displays as: BitConverter.ToString(data).Replace("-", "")
         var expectedHexFormat = Convert.ToHexString(correlationBytes);
 
         // Act
@@ -177,14 +165,9 @@ public sealed class ExportCommandContractTests : IDisposable
         var result = exporter.ExportToFile(testMessage.Message, testMessage.ReceivedTimestamp, _testDirectory);
         var content = File.ReadAllText(result!);
 
-        // Assert - Empty correlation data handling
-        Assert.Contains("Correlation Data:", content);
-
-        // Empty correlation data should export as empty hex string ""
-        Assert.Contains("Correlation Data: ", content);
-
-        // Should not contain base64 representation of empty array
-        Assert.DoesNotContain("Correlation Data: " + Convert.ToBase64String(Array.Empty<byte>()), content);
+        // Assert - Empty correlation data is omitted, same as in the metadata table
+        Assert.DoesNotContain("Correlation Data:", content);
+        Assert.Contains("Topic: heartbeat/empty", content);
     }
 
     [Fact]
@@ -199,13 +182,9 @@ public sealed class ExportCommandContractTests : IDisposable
         var result = exporter.ExportToFile(testMessage.Message, testMessage.ReceivedTimestamp, _testDirectory);
         var content = File.ReadAllText(result!);
 
-        // Assert - Null correlation data handling
-        Assert.Contains("Correlation Data:", content);
-
-        // Null correlation data should be handled consistently with metadata table display
-        // Should not throw exceptions or produce invalid output
-        Assert.NotNull(result);
-        Assert.True(File.Exists(result));
+        // Assert - Null correlation data is omitted, same as in the metadata table
+        Assert.DoesNotContain("Correlation Data:", content);
+        Assert.Contains("Topic: heartbeat/null", content);
     }
 
     [Theory]
@@ -280,11 +259,10 @@ public sealed class ExportCommandContractTests : IDisposable
         // Assert - JSON format must also use hex for correlation data consistency
         Assert.Contains("\"CorrelationData\":", content);
 
-        // NOTE: This test will FAIL initially because JsonExporter serializes byte[] as base64 in JSON
-        // The contract requires that correlation data should be consistently formatted as hex across all export formats
+        // Correlation data is formatted as hex across all export formats
         Assert.Contains($"\"{expectedHexFormat}\"", content);
 
-        // Should not contain base64 in JSON format either (this will currently fail)
+        // Should not contain base64 in JSON format either
         var base64Format = Convert.ToBase64String(correlationBytes);
         Assert.DoesNotContain($"\"{base64Format}\"", content);
     }
@@ -299,7 +277,7 @@ public sealed class ExportCommandContractTests : IDisposable
 
         var correlationBytes = testMessage.Message.CorrelationData!;
 
-        // This is exactly how MainViewModel displays correlation data (line 1466)
+        // This is exactly how MainViewModel displays correlation data 
         var metadataTableDisplayFormat = Convert.ToHexString(correlationBytes);
 
         // Act
@@ -337,9 +315,9 @@ public sealed class ExportCommandContractTests : IDisposable
         Assert.True(File.Exists(result));
 
         var content = File.ReadAllText(result);
-        Assert.Contains("Correlation Data:", content);
+        Assert.DoesNotContain("Correlation Data:", content);
+        Assert.Contains("Topic: test/error/handling", content);
 
-        // Even with null data, contract format expectations should be maintained
         // Should not contain error messages that break the expected format
         Assert.DoesNotContain("Exception", content);
         Assert.DoesNotContain("Error", content);

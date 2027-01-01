@@ -50,8 +50,8 @@ public sealed class CorrelationDataExportContractTests : IDisposable
         Assert.NotEmpty(result);
         Assert.True(Path.IsPathFullyQualified(result));
         Assert.True(File.Exists(result));
-        Assert.True(result.StartsWith(_testDirectory));
-        Assert.True(result.EndsWith(".txt"));
+        Assert.StartsWith(_testDirectory, result, StringComparison.Ordinal);
+        Assert.EndsWith(".txt", result, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,6 +67,7 @@ public sealed class CorrelationDataExportContractTests : IDisposable
 
         Assert.NotNull(result);
         Assert.True(File.Exists(result));
+        Assert.DoesNotContain("Correlation Data:", File.ReadAllText(result));
     }
 
     [Fact]
@@ -82,6 +83,7 @@ public sealed class CorrelationDataExportContractTests : IDisposable
 
         Assert.NotNull(result);
         Assert.True(File.Exists(result));
+        Assert.DoesNotContain("Correlation Data:", File.ReadAllText(result));
     }
 
     [Fact]
@@ -94,14 +96,15 @@ public sealed class CorrelationDataExportContractTests : IDisposable
 
         // Act
         var result = exporter.ExportToFile(testMessage.Message, testMessage.ReceivedTimestamp, _testDirectory);
+        Assert.NotNull(result);
         var content = File.ReadAllText(result);
 
         // Assert - Contract requires correlation data to be included
         Assert.Contains("Correlation Data:", content);
 
-        // For simple correlation data, should contain the base64 representation
-        var expectedBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("correlation-id-12345"));
-        Assert.Contains(expectedBase64, content);
+        // Correlation data is written as uppercase hex, matching the metadata table
+        var expectedHex = Convert.ToHexString(Encoding.UTF8.GetBytes("correlation-id-12345"));
+        Assert.Contains($"Correlation Data: {expectedHex}", content);
     }
 
     [Fact]
@@ -114,14 +117,14 @@ public sealed class CorrelationDataExportContractTests : IDisposable
 
         // Act
         var result = exporter.ExportToFile(testMessage.Message, testMessage.ReceivedTimestamp, _testDirectory);
+        Assert.NotNull(result);
         var content = File.ReadAllText(result);
 
         // Assert - Contract requires binary data to be properly encoded
         Assert.Contains("Correlation Data:", content);
 
-        // Binary data should be base64 encoded
-        var expectedBase64 = Convert.ToBase64String(new byte[] { 0x01, 0x02, 0x03, 0xFF, 0xFE, 0xFD });
-        Assert.Contains(expectedBase64, content);
+        // Binary data is hex encoded
+        Assert.Contains("Correlation Data: 010203FFFEFD", content);
     }
 
     [Fact]
@@ -134,15 +137,15 @@ public sealed class CorrelationDataExportContractTests : IDisposable
 
         // Act
         var result = exporter.ExportToFile(testMessage.Message, testMessage.ReceivedTimestamp, _testDirectory);
+        Assert.NotNull(result);
         var content = File.ReadAllText(result, Encoding.UTF8);
 
         // Assert - Contract requires Unicode to be handled properly
         Assert.Contains("Correlation Data:", content);
 
-        // Unicode data should be base64 encoded
+        // Unicode data is hex encoded from its UTF-8 bytes
         var unicodeBytes = Encoding.UTF8.GetBytes("корреляция-测试-🔗");
-        var expectedBase64 = Convert.ToBase64String(unicodeBytes);
-        Assert.Contains(expectedBase64, content);
+        Assert.Contains($"Correlation Data: {Convert.ToHexString(unicodeBytes)}", content);
     }
 
     [Fact]
@@ -166,7 +169,8 @@ public sealed class CorrelationDataExportContractTests : IDisposable
         Assert.True(File.Exists(result));
 
         var content = File.ReadAllText(result);
-        Assert.Contains("Correlation Data:", content);
+        var expectedHex = Convert.ToHexString(Encoding.UTF8.GetBytes(new string('A', 1000) + "END"));
+        Assert.Contains($"Correlation Data: {expectedHex}", content);
     }
 
     [Theory]
@@ -188,7 +192,7 @@ public sealed class CorrelationDataExportContractTests : IDisposable
         var message = new MQTTnet.MqttApplicationMessage
         {
             Topic = $"test/size/{dataSize}",
-            PayloadSegment = baseMessage.Message.PayloadSegment,
+            Payload = baseMessage.Message.Payload,
             QualityOfServiceLevel = baseMessage.Message.QualityOfServiceLevel,
             Retain = baseMessage.Message.Retain,
             CorrelationData = correlationData,
@@ -206,12 +210,14 @@ public sealed class CorrelationDataExportContractTests : IDisposable
         Assert.True(File.Exists(result));
 
         var content = File.ReadAllText(result);
-        Assert.Contains("Correlation Data:", content);
 
-        if (dataSize > 0)
+        if (dataSize == 0)
         {
-            var expectedBase64 = Convert.ToBase64String(correlationData);
-            Assert.Contains(expectedBase64, content);
+            Assert.DoesNotContain("Correlation Data:", content);
+        }
+        else
+        {
+            Assert.Contains($"Correlation Data: {Convert.ToHexString(correlationData)}", content);
         }
     }
 }

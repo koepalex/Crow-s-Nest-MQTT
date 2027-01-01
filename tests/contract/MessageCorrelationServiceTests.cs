@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Xunit;
 using CrowsNestMqtt.BusinessLogic.Contracts;
 using CrowsNestMqtt.BusinessLogic.Models;
+using CrowsNestMqtt.BusinessLogic.Services;
 
 namespace CrowsNestMqtt.Contract.Tests
 {
@@ -219,33 +220,28 @@ namespace CrowsNestMqtt.Contract.Tests
         }
 
         [Fact]
-        public void CorrelationStatusChanged_ShouldRaiseEventOnStatusChange()
+        public async Task CorrelationStatusChanged_ShouldRaiseEventOnStatusChange()
         {
             // Arrange
             var service = CreateService();
-            var eventRaised = false;
+            var correlationData = System.Text.Encoding.UTF8.GetBytes("status-change");
+            await service.RegisterRequestAsync("req-event", correlationData, "test/responses");
             CorrelationStatusChangedEventArgs? eventArgs = null;
+            service.CorrelationStatusChanged += (_, args) => eventArgs = args;
 
-            service.CorrelationStatusChanged += (sender, args) =>
-            {
-                eventRaised = true;
-                eventArgs = args;
-            };
+            // Act
+            await service.LinkResponseAsync("resp-event", correlationData, "test/responses");
 
-            // Act & Assert
-            // This test will be completed when the service implementation is available
-            // For now, it documents the expected event behavior
-            Assert.True(true, "Event contract is defined");
+            // Assert
+            Assert.NotNull(eventArgs);
+            Assert.Equal("req-event", eventArgs.RequestMessageId);
+            Assert.Equal(ResponseStatus.Pending, eventArgs.PreviousStatus);
+            Assert.Equal(ResponseStatus.Received, eventArgs.NewStatus);
         }
 
-        /// <summary>
-        /// Factory method to create service instance.
-        /// This will fail until the actual implementation is created.
-        /// </summary>
         private static IMessageCorrelationService CreateService()
         {
-            // This will fail compilation until MessageCorrelationService is implemented
-            throw new NotImplementedException("MessageCorrelationService not yet implemented - this test should fail");
+            return new MessageCorrelationService();
         }
     }
 }

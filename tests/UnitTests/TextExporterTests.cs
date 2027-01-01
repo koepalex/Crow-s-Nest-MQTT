@@ -302,11 +302,32 @@ public sealed class TextExporterTests : IDisposable
             .Build();
         var receivedTime = DateTime.UtcNow;
 
-        var invalidPath = Path.Combine("Z:\\nonexistent\\deeply\\nested\\path", Guid.NewGuid().ToString());
+        // A directory can't be created below an existing file on any platform.
+        var blockingFile = Path.Combine(_testDirectory, "blocking-file");
+        File.WriteAllText(blockingFile, string.Empty);
+        var invalidPath = Path.Combine(blockingFile, "nested");
 
         var result = exporter.ExportToFile(msg, receivedTime, invalidPath);
 
         Assert.Null(result);
+    }
+
+    [Fact]
+    public void ExportToFile_WithControlCharactersInTopic_ReplacesThemInFileName()
+    {
+        var exporter = new TextExporter();
+        var msg = new MqttApplicationMessageBuilder()
+            .WithTopic("sensor\u0001raw\u001Fdata")
+            .WithPayload("test payload")
+            .Build();
+
+        var result = exporter.ExportToFile(msg, DateTime.UtcNow, _testDirectory);
+
+        Assert.NotNull(result);
+        Assert.True(File.Exists(result));
+        var fileName = Path.GetFileName(result);
+        Assert.EndsWith("_sensor_raw_data.txt", fileName, StringComparison.Ordinal);
+        Assert.DoesNotContain(fileName, char.IsControl);
     }
 
     #endregion

@@ -22,7 +22,6 @@
     </PackageReference>
     <PackageReference Include="ReportGenerator" />
     <PackageReference Include="Avalonia.Headless" />
-    <PackageReference Include="Avalonia.Headless.XUnit" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MQTTnet" />
@@ -34,6 +33,7 @@
     <ProjectReference Include="..\..\src\MainApp\CrowsNestMqtt.App.csproj" />
     <ProjectReference Include="..\..\src\Utils\Utils.csproj" />
     <ProjectReference Include="..\..\src\UI\UI.csproj" />
+    <ProjectReference Include="..\Avalonia.Headless.XUnit4\Avalonia.Headless.XUnit4.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\TestData\MqttTestDataGenerator.cs" Link="TestData\MqttTestDataGenerator.cs" />

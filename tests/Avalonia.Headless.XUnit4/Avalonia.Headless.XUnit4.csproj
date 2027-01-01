@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Vendored Avalonia.Headless.XUnit sources, compiled against xunit.v3 4.x (XUNIT_V4).
+    Avalonia.Headless.XUnit 12.2.x on NuGet supports xunit.v3 3.x only. See README.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(TestsTargetFramework)</TargetFramework>
+    <AssemblyName>Avalonia.Headless.XUnit</AssemblyName>
+    <RootNamespace>Avalonia.Headless.XUnit</RootNamespace>
+    <DefineConstants>$(DefineConstants);XUNIT_V4</DefineConstants>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Third-party code: keep it identical to upstream instead of applying this repository's analyzer rules. -->
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+</Project>

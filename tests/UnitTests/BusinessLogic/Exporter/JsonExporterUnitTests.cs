@@ -244,12 +244,46 @@ namespace CrowsNestMqtt.UnitTests.BusinessLogic.Exporter
                 .Build();
             var receivedTime = DateTime.UtcNow;
 
-            // Use a path with characters invalid on Windows
-            var invalidPath = Path.Combine("Z:\\nonexistent\\deeply\\nested\\path", Guid.NewGuid().ToString());
+            // A directory can't be created below an existing file on any platform.
+            var blockingFile = Path.GetTempFileName();
+            try
+            {
+                var invalidPath = Path.Combine(blockingFile, "nested");
 
-            var result = _exporter.ExportToFile(msg, receivedTime, invalidPath);
+                var result = _exporter.ExportToFile(msg, receivedTime, invalidPath);
 
-            Assert.Null(result);
+                Assert.Null(result);
+            }
+            finally
+            {
+                File.Delete(blockingFile);
+            }
+        }
+
+        [Fact]
+        public void ExportToFile_WithControlCharactersInTopic_ReplacesThemInFileName()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            try
+            {
+                var msg = new MqttApplicationMessageBuilder()
+                    .WithTopic("sensor\u0001raw\u001Fdata")
+                    .WithPayload("test payload")
+                    .Build();
+
+                var filePath = _exporter.ExportToFile(msg, DateTime.UtcNow, tempDir);
+
+                Assert.NotNull(filePath);
+                Assert.True(File.Exists(filePath));
+                var fileName = Path.GetFileName(filePath);
+                Assert.EndsWith("_sensor_raw_data.json", fileName, StringComparison.Ordinal);
+                Assert.DoesNotContain(fileName, char.IsControl);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, true);
+            }
         }
 
         #endregion

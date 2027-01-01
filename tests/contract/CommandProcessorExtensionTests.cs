@@ -1,147 +1,107 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Xunit;
-using CrowsNestMqtt.BusinessLogic.Commands;
+using CrowsNestMqtt.BusinessLogic.Models;
+using CrowsNestMqtt.BusinessLogic.Services;
 using CrowsNestMqtt.UI.Commands;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using Xunit;
 
 namespace CrowsNestMqtt.Contract.Tests;
 
 /// <summary>
-/// Contract tests for ICommandProcessor extension methods for delete topic command.
-/// These tests define expected behavior and must fail initially.
+/// Contract tests for the <see cref="DeleteTopicCommandExtensions.ExecuteDeleteTopicCommand"/>
+/// extension on <see cref="ICommandProcessor"/>.
 /// </summary>
 public class CommandProcessorExtensionTests
 {
+    private readonly ICommandProcessor _processor = Substitute.For<ICommandProcessor>();
+    private readonly IDeleteTopicService _deleteTopicService = Substitute.For<IDeleteTopicService>();
+
     [Fact]
-    public async Task ExecuteDeleteTopicCommand_WithNoArguments_UsesSelectedTopic()
+    public async Task ExecuteDeleteTopicCommand_WithNoArguments_RequiresTopicPattern()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var arguments = Array.Empty<string>();
-        var cancellationToken = CancellationToken.None;
+        var result = await _processor.ExecuteDeleteTopicCommand([], _deleteTopicService, CancellationToken.None);
 
-        // Act
-        var result = await processor.ExecuteDeleteTopicCommand(arguments, cancellationToken);
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.True(result.Success || !result.Success); // Either outcome is valid for this test
-        Assert.NotNull(result.Message);
+        Assert.False(result.Success);
+        Assert.Contains("Topic pattern required", result.Message, StringComparison.Ordinal);
+        await _deleteTopicService.DidNotReceiveWithAnyArgs().DeleteTopicAsync(default!, default);
     }
 
     [Fact]
-    public async Task ExecuteDeleteTopicCommand_WithTopicArgument_UsesSpecifiedTopic()
+    public async Task ExecuteDeleteTopicCommand_WithTopicArgument_DeletesSpecifiedTopic()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var arguments = new[] { "test/specific/topic" };
-        var cancellationToken = CancellationToken.None;
+        _deleteTopicService.DeleteTopicAsync(Arg.Any<DeleteTopicCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new DeleteTopicResult
+            {
+                Status = DeleteOperationStatus.CompletedSuccessfully,
+                SummaryMessage = "Deleted test/specific/topic",
+            });
 
-        // Act
-        var result = await processor.ExecuteDeleteTopicCommand(arguments, cancellationToken);
+        var result = await _processor.ExecuteDeleteTopicCommand(["test/specific/topic"], _deleteTopicService, CancellationToken.None);
 
-        // Assert
-        Assert.NotNull(result);
-        Assert.NotNull(result.Message);
-        // The message should reference the specified topic
-        Assert.Contains("test/specific/topic", result.Message);
+        Assert.True(result.Success);
+        Assert.Contains("test/specific/topic", result.Message, StringComparison.Ordinal);
+        await _deleteTopicService.Received(1).DeleteTopicAsync(
+            Arg.Is<DeleteTopicCommand>(c => c.TopicPattern == "test/specific/topic" && !c.RequireConfirmation),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task ExecuteDeleteTopicCommand_WithInvalidTopic_ReturnsError()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var arguments = new[] { "invalid#topic+pattern" }; // Invalid MQTT topic characters
-        var cancellationToken = CancellationToken.None;
+        var result = await _processor.ExecuteDeleteTopicCommand(["invalid#topic+pattern"], _deleteTopicService, CancellationToken.None);
 
-        // Act
-        var result = await processor.ExecuteDeleteTopicCommand(arguments, cancellationToken);
-
-        // Assert
-        Assert.NotNull(result);
         Assert.False(result.Success);
-        Assert.NotNull(result.Message);
-        Assert.Contains("invalid", result.Message.ToLower());
+        Assert.Contains("invalid", result.Message, StringComparison.OrdinalIgnoreCase);
+        await _deleteTopicService.DidNotReceiveWithAnyArgs().DeleteTopicAsync(default!, default);
     }
 
     [Fact]
-    public async Task ExecuteDeleteTopicCommand_WithConfirmFlag_SkipsConfirmation()
+    public async Task ExecuteDeleteTopicCommand_WithMoreThanOneArgument_ReturnsUsageError()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var arguments = new[] { "test/confirm", "--confirm" };
-        var cancellationToken = CancellationToken.None;
+        var result = await _processor.ExecuteDeleteTopicCommand(["test/confirm", "--confirm"], _deleteTopicService, CancellationToken.None);
 
-        // Act
-        var result = await processor.ExecuteDeleteTopicCommand(arguments, cancellationToken);
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.NotNull(result.Message);
-        // Should proceed without confirmation prompts
+        Assert.False(result.Success);
+        Assert.Contains("Invalid arguments", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task ExecuteDeleteTopicCommand_WhenCancelled_RespectsCancellation()
+    public async Task ExecuteDeleteTopicCommand_WhenCancelled_ReturnsCancelledResult()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var arguments = new[] { "test/cancellation" };
         using var cancellationTokenSource = new CancellationTokenSource();
         await cancellationTokenSource.CancelAsync();
+        _deleteTopicService.DeleteTopicAsync(Arg.Any<DeleteTopicCommand>(), cancellationTokenSource.Token)
+            .ThrowsAsync(new OperationCanceledException(cancellationTokenSource.Token));
 
-        // Act & Assert
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            processor.ExecuteDeleteTopicCommand(arguments, cancellationTokenSource.Token));
+        var result = await _processor.ExecuteDeleteTopicCommand(["test/cancellation"], _deleteTopicService, cancellationTokenSource.Token);
+
+        Assert.False(result.Success);
+        Assert.Contains("cancelled", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task ExecuteDeleteTopicCommand_WithEmptyArguments_HandlesGracefully()
+    public async Task ExecuteDeleteTopicCommand_WhenServiceReportsFailure_ReturnsUnsuccessfulResult()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var arguments = Array.Empty<string>();
-        var cancellationToken = CancellationToken.None;
+        _deleteTopicService.DeleteTopicAsync(Arg.Any<DeleteTopicCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new DeleteTopicResult { Status = DeleteOperationStatus.Failed });
 
-        // Act
-        var result = await processor.ExecuteDeleteTopicCommand(arguments, cancellationToken);
+        var result = await _processor.ExecuteDeleteTopicCommand(["test/failure"], _deleteTopicService, CancellationToken.None);
 
-        // Assert
-        Assert.NotNull(result);
-        Assert.NotNull(result.Message);
-        // Should either succeed with selected topic or fail with appropriate message
+        Assert.False(result.Success);
+        Assert.Contains(nameof(DeleteOperationStatus.Failed), result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task ExecuteDeleteTopicCommand_WithVariousArguments_ReturnsValidResult()
+    public async Task ExecuteDeleteTopicCommand_WhenServiceThrows_ReturnsFailureMessage()
     {
-        // Arrange
-        var processor = CreateCommandProcessor();
-        var cancellationToken = CancellationToken.None;
+        _deleteTopicService.DeleteTopicAsync(Arg.Any<DeleteTopicCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("broker offline"));
 
-        var testCases = new[]
-        {
-            Array.Empty<string>(),
-            new[] { "single/topic" },
-            new[] { "topic/with/slashes", "--confirm" }
-        };
+        var result = await _processor.ExecuteDeleteTopicCommand(["test/error"], _deleteTopicService, CancellationToken.None);
 
-        // Act & Assert
-        foreach (var arguments in testCases)
-        {
-            var result = await processor.ExecuteDeleteTopicCommand(arguments, cancellationToken);
-
-            Assert.NotNull(result);
-            Assert.NotNull(result.Message);
-            Assert.IsType<bool>(result.Success);
-        }
-    }
-
-    private static ICommandProcessor CreateCommandProcessor()
-    {
-        // This will fail until the command processor extension is implemented
-        throw new NotImplementedException("ICommandProcessor extension not yet implemented");
+        Assert.False(result.Success);
+        Assert.Contains("broker offline", result.Message, StringComparison.Ordinal);
     }
 }

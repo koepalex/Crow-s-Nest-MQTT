@@ -30,7 +30,10 @@ namespace CrowsNestMqtt.BusinessLogic.Contracts
         /// Used for command palette integration and user feedback.
         /// </summary>
         /// <param name="requestMessageId">Unique identifier for the request message</param>
-        /// <returns>Command text (e.g., ":goto response/topic/name") or null if navigation not available</returns>
+        /// <returns>
+        /// Command text (e.g., ":gotoresponse request-id"), or null if the request ID is empty.
+        /// The command is returned even when no correlation exists; executing it then reports the error.
+        /// </returns>
         Task<string?> GetNavigationCommandAsync(string requestMessageId);
 
         /// <summary>

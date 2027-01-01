@@ -10,6 +10,19 @@ using CrowsNestMqtt.Utils;
 /// </summary>
 public abstract class MessageExporterBase : IMessageExporter
 {
+    // Characters reserved on Windows plus ASCII control characters, so exported file names are valid on every platform.
+    private static readonly char[] s_fileNameCharactersToReplace =
+        [':', '?', '*', '<', '>', '/', '\\', '|', '"', .. Enumerable.Range(0, 32).Select(i => (char)i)];
+
+    /// <summary>
+    /// Replaces characters that are invalid in file names on any supported platform with underscores.
+    /// </summary>
+    protected static string SanitizeTopicForFileName(string topic)
+    {
+        ArgumentNullException.ThrowIfNull(topic);
+        return string.Join("_", topic.Split(s_fileNameCharactersToReplace));
+    }
+
     /// <inheritdoc />
     public abstract ExportTypes ExporterType { get; }
 

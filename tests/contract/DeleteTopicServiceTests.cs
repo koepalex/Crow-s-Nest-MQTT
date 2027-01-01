@@ -6,15 +6,20 @@ using Xunit;
 using CrowsNestMqtt.BusinessLogic.Models;
 using CrowsNestMqtt.BusinessLogic.Services;
 using CrowsNestMqtt.Utils.Models;
+using CrowsNestMqtt.BusinessLogic;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace CrowsNestMqtt.Contract.Tests;
 
 /// <summary>
-/// Contract tests for IDeleteTopicService - these tests define the expected behavior
-/// and must fail initially until the interface and implementation are created.
+/// Contract tests for IDeleteTopicService, run against <see cref="DeleteTopicService"/>
+/// with a substituted <see cref="IMqttService"/>.
 /// </summary>
 public class DeleteTopicServiceTests
 {
+    private readonly IMqttService _mqttService = Substitute.For<IMqttService>();
+
     [Fact]
     public async Task DeleteTopicAsync_WithValidCommand_ReturnsSuccessResult()
     {
@@ -32,12 +37,14 @@ public class DeleteTopicServiceTests
         // Act
         var result = await service.DeleteTopicAsync(command, cancellationToken);
 
-        // Assert
+        // Assert - exact topics are cleared directly by publishing an empty retained message
         Assert.NotNull(result);
         Assert.Equal(DeleteOperationStatus.CompletedSuccessfully, result.Status);
-        Assert.True(result.TotalTopicsFound >= 0);
-        Assert.True(result.SuccessfulDeletions >= 0);
-        Assert.NotNull(result.FailedDeletions);
+        Assert.Equal(1, result.TotalTopicsFound);
+        Assert.Equal(1, result.SuccessfulDeletions);
+        Assert.Empty(result.FailedDeletions);
+        await _mqttService.Received(1).ClearRetainedMessageAsync(
+            "test/topic", Arg.Any<MQTTnet.Protocol.MqttQualityOfServiceLevel>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -66,9 +73,15 @@ public class DeleteTopicServiceTests
         using var cancellationToken = new CancellationTokenSource();
         await cancellationToken.CancelAsync();
 
-        // Act & Assert
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            service.DeleteTopicAsync(command, cancellationToken.Token));
+        // Act
+        var result = await service.DeleteTopicAsync(command, cancellationToken.Token);
+
+        // Assert - cancellation is reported through the result, not thrown
+        Assert.Equal(DeleteOperationStatus.Aborted, result.Status);
+        Assert.True(result.WasCancelled);
+        Assert.Equal(0, result.SuccessfulDeletions);
+        await _mqttService.DidNotReceive().ClearRetainedMessageAsync(
+            Arg.Any<string>(), Arg.Any<MQTTnet.Protocol.MqttQualityOfServiceLevel>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -76,15 +89,21 @@ public class DeleteTopicServiceTests
     {
         // Arrange
         var service = CreateDeleteTopicService();
-        var topicPattern = "test/sensors";
+        _mqttService.GetBufferedTopics().Returns(new[]
+        {
+            "test/sensors/temp",
+            "test/sensors/humidity",
+            "test/other/temp"
+        });
+        _mqttService.GetBufferedMessagesForTopic("test/sensors/temp").Returns(new[] { CreateBufferedMessage("test/sensors/temp", retain: true) });
+        _mqttService.GetBufferedMessagesForTopic("test/sensors/humidity").Returns(new[] { CreateBufferedMessage("test/sensors/humidity", retain: false) });
+        _mqttService.GetBufferedMessagesForTopic("test/other/temp").Returns(new[] { CreateBufferedMessage("test/other/temp", retain: true) });
 
         // Act
-        var result = await service.FindTopicsWithRetainedMessages(topicPattern);
+        var result = await service.FindTopicsWithRetainedMessages("test/sensors/#");
 
-        // Assert
-        Assert.NotNull(result);
-        // Should return an enumerable (may be empty)
-        Assert.True(result.Count >= 0);
+        // Assert - only matching topics that hold a retained message are returned
+        Assert.Equal(new[] { "test/sensors/temp" }, result);
     }
 
     [Fact]
@@ -110,8 +129,9 @@ public class DeleteTopicServiceTests
         var result = service.ValidateDeleteOperation(topicPattern, maxLimit);
 
         // Assert
-        Assert.NotNull(result);
-        Assert.NotNull(result.ErrorMessages);
+        Assert.True(result.IsValid);
+        Assert.Empty(result.ErrorMessages);
+        Assert.Empty(result.WarningMessages);
     }
 
     [Fact]
@@ -131,9 +151,16 @@ public class DeleteTopicServiceTests
         Assert.NotEmpty(result.ErrorMessages);
     }
 
-    private static IDeleteTopicService CreateDeleteTopicService()
+    private IDeleteTopicService CreateDeleteTopicService()
     {
-        // This will fail until IDeleteTopicService is implemented
-        throw new NotImplementedException("IDeleteTopicService not yet implemented");
+        return new DeleteTopicService(
+            _mqttService,
+            NullLogger<DeleteTopicService>.Instance);
+    }
+
+    private static CrowsNestMqtt.Utils.BufferedMqttMessage CreateBufferedMessage(string topic, bool retain)
+    {
+        var message = new MQTTnet.MqttApplicationMessage { Topic = topic, Retain = retain };
+        return new CrowsNestMqtt.Utils.BufferedMqttMessage(Guid.NewGuid(), message, DateTime.UtcNow);
     }
 }

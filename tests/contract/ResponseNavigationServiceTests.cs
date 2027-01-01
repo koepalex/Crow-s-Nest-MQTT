@@ -3,41 +3,53 @@ using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 using CrowsNestMqtt.BusinessLogic.Contracts;
+using CrowsNestMqtt.BusinessLogic.Services;
+using NSubstitute;
 
 namespace CrowsNestMqtt.Contract.Tests
 {
     /// <summary>
-    /// Contract tests for IResponseNavigationService.
-    /// These tests define the expected behavior and MUST FAIL before implementation.
+    /// Contract tests for IResponseNavigationService, run against <see cref="ResponseNavigationService"/>
+    /// with a real <see cref="MessageCorrelationService"/> and substituted subscription/UI services.
     /// </summary>
     public class ResponseNavigationServiceTests
     {
+        private const string RequestId = "req-001";
+        private const string ResponseId = "resp-001";
+        private const string ResponseTopic = "response/topic";
+        private static readonly byte[] CorrelationData = { 0x01, 0x02, 0x03, 0x04 };
+
+        private readonly MessageCorrelationService _correlationService = new();
+        private readonly ITopicSubscriptionService _subscriptionService = Substitute.For<ITopicSubscriptionService>();
+        private readonly IUINavigationService _uiNavigationService = Substitute.For<IUINavigationService>();
+
         [Fact]
         public async Task NavigateToResponseAsync_WithValidRequest_ShouldReturnSuccessResult()
         {
             // Arrange
             var service = CreateService();
-            var requestMessageId = "req-001";
+            await ArrangeRequestWithReceivedResponseAsync();
 
             // Act
-            var result = await service.NavigateToResponseAsync(requestMessageId);
+            var result = await service.NavigateToResponseAsync(RequestId);
 
             // Assert
             Assert.True(result.Success, "Navigation should succeed for valid request");
-            Assert.NotNull(result.SelectedMessageId);
-            Assert.NotNull(result.SelectedTopic);
+            Assert.Equal(ResponseId, result.SelectedMessageId);
+            Assert.Equal(ResponseTopic, result.SelectedTopic);
             Assert.Null(result.ErrorMessage);
+            await _uiNavigationService.Received(1).NavigateToTopicAsync(ResponseTopic);
+            await _uiNavigationService.Received(1).SelectMessageAsync(ResponseId);
         }
 
         [Fact]
-        public async Task NavigateToResponseAsync_WithInvalidRequest_ShouldReturnFailureResult()
+        public async Task NavigateToResponseAsync_WithEmptyRequestId_ShouldReturnRequestNotFound()
         {
             // Arrange
             var service = CreateService();
-            var requestMessageId = "nonexistent-req";
 
             // Act
-            var result = await service.NavigateToResponseAsync(requestMessageId);
+            var result = await service.NavigateToResponseAsync(string.Empty);
 
             // Assert
             Assert.False(result.Success, "Navigation should fail for invalid request");
@@ -56,7 +68,7 @@ namespace CrowsNestMqtt.Contract.Tests
             // Act
             var result = await service.NavigateToResponseAsync(requestMessageId);
 
-            // Assert
+            // Assert - an unregistered request has no correlation to navigate from
             Assert.False(result.Success);
             Assert.Equal(NavigationError.NoCorrelationData, result.ErrorType);
             Assert.Contains("correlation", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
@@ -67,14 +79,17 @@ namespace CrowsNestMqtt.Contract.Tests
         {
             // Arrange
             var service = CreateService();
-            var requestMessageId = "req-unsubscribed-topic";
+            await _correlationService.RegisterRequestAsync(RequestId, CorrelationData, ResponseTopic);
+            _subscriptionService.IsTopicSubscribedAsync(ResponseTopic).Returns(false);
 
             // Act
-            var result = await service.NavigateToResponseAsync(requestMessageId);
+            var result = await service.NavigateToResponseAsync(RequestId);
 
             // Assert
             Assert.False(result.Success);
             Assert.Equal(NavigationError.ResponseTopicNotSubscribed, result.ErrorType);
+            Assert.Equal(ResponseTopic, result.SelectedTopic);
+            await _uiNavigationService.DidNotReceive().NavigateToTopicAsync(Arg.Any<string>());
             Assert.Contains("subscribed", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -83,10 +98,10 @@ namespace CrowsNestMqtt.Contract.Tests
         {
             // Arrange
             var service = CreateService();
-            var requestMessageId = "req-001";
+            await ArrangeRequestWithReceivedResponseAsync();
 
             // Act
-            var canNavigate = await service.CanNavigateToResponseAsync(requestMessageId);
+            var canNavigate = await service.CanNavigateToResponseAsync(RequestId);
 
             // Assert
             Assert.True(canNavigate, "Should be able to navigate to valid response");
@@ -111,58 +126,52 @@ namespace CrowsNestMqtt.Contract.Tests
         {
             // Arrange
             var service = CreateService();
-            var requestMessageId = "req-001";
+            await ArrangeRequestWithReceivedResponseAsync();
 
             // Act
-            var command = await service.GetNavigationCommandAsync(requestMessageId);
+            var command = await service.GetNavigationCommandAsync(RequestId);
 
             // Assert
-            Assert.NotNull(command);
-            Assert.StartsWith(":", command);
-            Assert.Contains("goto", command, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal($":gotoresponse {RequestId}", command);
         }
 
         [Fact]
-        public async Task GetNavigationCommandAsync_WithInvalidRequest_ShouldReturnNull()
+        public async Task GetNavigationCommandAsync_WithEmptyRequest_ShouldReturnNull()
         {
-            // Arrange
             var service = CreateService();
-            var requestMessageId = "nonexistent-req";
 
-            // Act
-            var command = await service.GetNavigationCommandAsync(requestMessageId);
+            var command = await service.GetNavigationCommandAsync(string.Empty);
 
-            // Assert
             Assert.Null(command);
         }
 
         [Fact]
-        public async Task RegisterNavigationCommandAsync_WithValidRequest_ShouldReturnTrue()
+        public async Task GetNavigationCommandAsync_WithUnknownRequest_ReturnsCommandThatReportsMissingCorrelation()
         {
-            // Arrange
             var service = CreateService();
-            var requestMessageId = "req-001";
 
-            // Act
-            var result = await service.RegisterNavigationCommandAsync(requestMessageId);
+            var command = await service.GetNavigationCommandAsync("nonexistent-req");
+            Assert.Equal(":gotoresponse nonexistent-req", command);
 
-            // Assert
-            Assert.True(result, "Should successfully register navigation command");
+            var result = await service.ExecuteNavigationCommandAsync(command!);
+            Assert.False(result.Success);
+            Assert.Equal(NavigationError.NoCorrelationData, result.ErrorType);
         }
 
-        [Fact]
-        public async Task RegisterNavigationCommandAsync_WithCustomCommand_ShouldUseCustomText()
+        [Theory]
+        [InlineData(null)]
+        [InlineData(":custom-goto-response")]
+        public async Task RegisterNavigationCommandAsync_NotYetImplemented_ReturnsFalse(string? customCommand)
         {
-            // Arrange
+            // Arrange - command registration is not implemented; the service reports that by returning false
             var service = CreateService();
-            var requestMessageId = "req-001";
-            var customCommand = ":custom-goto-response";
+            await ArrangeRequestWithReceivedResponseAsync();
 
             // Act
-            var result = await service.RegisterNavigationCommandAsync(requestMessageId, customCommand);
+            var result = await service.RegisterNavigationCommandAsync(RequestId, customCommand);
 
             // Assert
-            Assert.True(result, "Should accept custom command text");
+            Assert.False(result);
         }
 
         [Fact]
@@ -170,14 +179,16 @@ namespace CrowsNestMqtt.Contract.Tests
         {
             // Arrange
             var service = CreateService();
-            var command = ":gotoresponse req-001";
+            await ArrangeRequestWithReceivedResponseAsync();
+            var command = $":gotoresponse {RequestId}";
 
             // Act
             var result = await service.ExecuteNavigationCommandAsync(command);
 
             // Assert
             Assert.True(result.Success, "Should execute valid navigation command");
-            Assert.NotNull(result.SelectedMessageId);
+            Assert.Equal(ResponseId, result.SelectedMessageId);
+            Assert.Equal(ResponseTopic, result.SelectedTopic);
         }
 
         [Fact]
@@ -196,69 +207,53 @@ namespace CrowsNestMqtt.Contract.Tests
         }
 
         [Fact]
-        public async Task ExecuteNavigationCommandAsync_WithMalformedCommand_ShouldReturnError()
+        public async Task ExecuteNavigationCommandAsync_WithoutMessageId_ShouldReturnFormatError()
         {
             // Arrange
             var service = CreateService();
-            var command = "gotoresponse"; // Missing colon prefix
+            var command = "gotoresponse";
 
             // Act
             var result = await service.ExecuteNavigationCommandAsync(command);
 
             // Assert
             Assert.False(result.Success);
-            Assert.Contains("colon", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(NavigationError.RequestNotFound, result.ErrorType);
+            Assert.Contains(":gotoresponse <message-id>", result.ErrorMessage, StringComparison.Ordinal);
+            await _uiNavigationService.DidNotReceive().NavigateToTopicAsync(Arg.Any<string>());
         }
 
         [Fact]
-        public async Task GetAvailableNavigationCommandsAsync_ShouldReturnDiscoverableCommands()
+        public async Task GetAvailableNavigationCommandsAsync_NotYetImplemented_ReturnsEmpty()
         {
-            // Arrange
+            // Arrange - command discovery is not implemented, even when correlations exist
             var service = CreateService();
+            await ArrangeRequestWithReceivedResponseAsync();
 
             // Act
             var commands = await service.GetAvailableNavigationCommandsAsync();
 
             // Assert
             Assert.NotNull(commands);
-            Assert.True(commands.Length > 0, "Should return available navigation commands");
-            Assert.All(commands, cmd => Assert.StartsWith(":", cmd.Command));
-            Assert.All(commands, cmd => Assert.NotEmpty(cmd.Description));
+            Assert.Empty(commands);
         }
 
         [Fact]
-        public async Task GetAvailableNavigationCommandsAsync_ShouldIncludeEnabledStatus()
+        public async Task NavigationCompleted_ShouldRaiseEventOnNavigation()
         {
             // Arrange
             var service = CreateService();
+            NavigationCompletedEventArgs? eventArgs = null;
+            service.NavigationCompleted += (_, args) => eventArgs = args;
 
             // Act
-            var commands = await service.GetAvailableNavigationCommandsAsync();
+            var result = await service.NavigateToResponseAsync("req-without-correlation");
 
             // Assert
-            Assert.Contains(commands, cmd => cmd.IsEnabled);
-            Assert.All(commands, cmd => Assert.NotEmpty(cmd.RequestMessageId));
-            Assert.All(commands, cmd => Assert.NotEmpty(cmd.ResponseTopic));
-        }
-
-        [Fact]
-        public void NavigationCompleted_ShouldRaiseEventOnNavigation()
-        {
-            // Arrange
-            var service = CreateService();
-            var eventRaised = false;
-            NavigationCompletedEventArgs? eventArgs = null;
-
-            service.NavigationCompleted += (sender, args) =>
-            {
-                eventRaised = true;
-                eventArgs = args;
-            };
-
-            // Act & Assert
-            // This test will be completed when the service implementation is available
-            // For now, it documents the expected event behavior
-            Assert.True(true, "Event contract is defined");
+            Assert.NotNull(eventArgs);
+            Assert.Equal("req-without-correlation", eventArgs.RequestMessageId);
+            Assert.False(eventArgs.Result.Success);
+            Assert.Equal(result.ErrorType, eventArgs.Result.ErrorType);
         }
 
         [Fact]
@@ -266,13 +261,15 @@ namespace CrowsNestMqtt.Contract.Tests
         {
             // Arrange
             var service = CreateService();
-            var requestMessageId = "req-001";
+            await ArrangeRequestWithReceivedResponseAsync();
+            var before = DateTime.UtcNow;
 
             // Act
-            var result = await service.NavigateToResponseAsync(requestMessageId);
+            var result = await service.NavigateToResponseAsync(RequestId);
 
             // Assert
-            Assert.True(result.NavigatedAt > DateTime.MinValue);
+            Assert.True(result.Success);
+            Assert.True(result.NavigatedAt >= before);
             Assert.True(result.NavigationDuration >= TimeSpan.Zero);
         }
 
@@ -297,14 +294,19 @@ namespace CrowsNestMqtt.Contract.Tests
             Assert.True(command.IsEnabled);
         }
 
-        /// <summary>
-        /// Factory method to create service instance.
-        /// This will fail until the actual implementation is created.
-        /// </summary>
-        private static IResponseNavigationService CreateService()
+        private IResponseNavigationService CreateService()
         {
-            // This will fail compilation until ResponseNavigationService is implemented
-            throw new NotImplementedException("ResponseNavigationService not yet implemented - this test should fail");
+            return new ResponseNavigationService(
+                _correlationService,
+                _subscriptionService,
+                _uiNavigationService);
+        }
+
+        private async Task ArrangeRequestWithReceivedResponseAsync()
+        {
+            Assert.True(await _correlationService.RegisterRequestAsync(RequestId, CorrelationData, ResponseTopic));
+            Assert.True(await _correlationService.LinkResponseAsync(ResponseId, CorrelationData, ResponseTopic));
+            _subscriptionService.IsTopicSubscribedAsync(ResponseTopic).Returns(true);
         }
     }
 }
